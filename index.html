@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b132b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<title>الكراسة الرقمية</title>
+<style>
+  :root { --bg:#070d1b; --card:#101a33; --line:#1e293b; --txt:#e2e8f0; --mut:#94a3b8; --acc:#38bdf8; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif; }
+  header { position:sticky; top:0; z-index:20; display:flex; align-items:center; gap:10px; padding:10px 14px; padding-top:calc(10px + env(safe-area-inset-top)); background:#0b132b; border-bottom:1px solid var(--line); }
+  header h1 { flex:1; margin:0; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .btn { border:0; border-radius:12px; background:var(--acc); color:#04121f; font-weight:700; font-size:15px; padding:9px 14px; }
+  .btn.sec { background:#1e293b; color:var(--txt); }
+  #list { display:grid; gap:12px; padding:14px; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:14px; display:flex; align-items:center; gap:12px; }
+  .card .cov { width:44px; height:58px; border-radius:6px 8px 8px 6px; background:#b89f86; border-left:8px solid #4b5cc4; flex:none; }
+  .card .info { flex:1; min-width:0; }
+  .card b { display:block; font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .card small { color:var(--mut); }
+  .card .x { background:none; border:0; color:#f87171; font-size:20px; padding:6px; }
+  .card.fold .cov { background:linear-gradient(#e6a91f,#f0b429); border-left:0; border-radius:8px; position:relative; }
+  .card.fold .cov::after { content:""; position:absolute; inset:14px 4px 4px; background:#ffd875; border-radius:5px; }
+  .card .ico { background:none; border:0; color:var(--txt); font-size:18px; padding:6px; }
+  #crumb { padding:8px 16px 0; color:var(--mut); font-size:13px; display:none; }
+  #sub { display:flex; gap:8px; padding:10px 14px 0; flex-wrap:wrap; }
+  #modal { position:fixed; inset:0; z-index:80; background:#000a; display:none; align-items:center; justify-content:center; padding:20px; }
+  #modal .box { background:var(--card); border:1px solid var(--line); border-radius:18px; padding:16px; width:min(440px,100%); max-height:80vh; overflow:auto; }
+  #modal h3 { margin:0 0 10px; font-size:17px; }
+  #modal .opt { display:block; width:100%; text-align:right; border:0; border-radius:12px; background:#1e293b; color:var(--txt); font-size:16px; padding:12px; margin-bottom:6px; }
+  #modal .nrow { padding:10px; border-radius:10px; background:#1e293b; margin-bottom:6px; font-size:14px; line-height:1.7; }
+  #modal input.tx { width:100%; padding:12px; border-radius:12px; border:1px solid var(--line); background:#0f172a; color:var(--txt); font-size:16px; margin-bottom:10px; }
+  #device { position:fixed; inset:0; z-index:90; background:var(--bg); display:none; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:24px; text-align:center; }
+  #device h2 { margin:0 0 6px; } #device p { color:var(--mut); margin:0 0 10px; line-height:1.8; max-width:420px; }
+  #device button { width:min(320px,90vw); padding:22px 16px; font-size:20px; border-radius:18px; border:1px solid var(--line); background:var(--card); color:var(--txt); }
+  #device button small { display:block; color:var(--mut); font-size:13px; margin-top:6px; }
+  body.pc .tool, body.phone .pcOnly { display:none !important; }
+  body.pc .pg { max-width:1000px; }
+  #chg { position:relative; }
+  .bdg { position:absolute; top:-7px; left:-7px; min-width:21px; height:21px; border-radius:11px; background:#ef4444; color:#fff; font-size:12px; font-weight:700; display:none; align-items:center; justify-content:center; padding:0 5px; border:2px solid #0b132b; }
+  .bd { background:#ef4444; color:#fff; font-size:12px; font-weight:700; min-width:22px; height:22px; border-radius:11px; display:inline-flex; align-items:center; justify-content:center; padding:0 6px; margin-inline-start:6px; vertical-align:middle; }
+  #modal .box.wide { width:min(920px,100%); }
+  .tw { overflow:auto; margin-bottom:10px; }
+  table.chg { width:100%; border-collapse:collapse; font-size:13px; min-width:560px; }
+  table.chg th { text-align:right; color:var(--mut); font-weight:600; padding:8px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--card); }
+  table.chg td { padding:8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  table.chg tr.row { cursor:pointer; } table.chg tr.row:hover td { background:#16233f; }
+  table.chg tr.new td { background:#12304a; }
+  .empty { color:var(--mut); text-align:center; padding:40px 20px; line-height:1.9; }
+  #viewer { display:none; padding-bottom:calc(84px + env(safe-area-inset-bottom)); }
+  .pg { position:relative; width:100%; max-width:900px; margin:0 auto 10px; background:#fff; }
+  .pg img { display:block; width:100%; height:100%; position:absolute; inset:0; user-select:none; -webkit-user-drag:none; }
+  .pg canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .pg .tn { position:absolute; inset:0; pointer-events:none; }
+  .note { position:absolute; max-width:60%; background:#fde68a; color:#1f2937; border:1px solid #f59e0b; border-radius:8px; padding:4px 8px; font-size:13px; line-height:1.5; pointer-events:auto; white-space:pre-wrap; box-shadow:0 2px 8px #0005; }
+  .pn { position:absolute; top:6px; left:8px; background:#0009; color:#fff; font-size:11px; padding:2px 8px; border-radius:10px; pointer-events:none; }
+  body.pen .pg canvas, body.eraser .pg canvas { pointer-events:auto; touch-action:none; }
+  body.text .pg { cursor:crosshair; }
+  #bar { position:fixed; left:0; right:0; bottom:0; z-index:30; display:none; gap:6px; align-items:center; justify-content:center; flex-wrap:wrap; padding:8px 10px; padding-bottom:calc(8px + env(safe-area-inset-bottom)); background:#0b132bf2; border-top:1px solid var(--line); }
+  #bar button { min-width:44px; height:44px; border:0; border-radius:12px; background:#1e293b; color:var(--txt); font-size:20px; }
+  #bar button.on { background:var(--acc); color:#04121f; }
+  #bar input { width:64px; height:44px; border-radius:12px; border:1px solid var(--line); background:#0f172a; color:var(--txt); text-align:center; font-size:16px; }
+  #cur { color:var(--mut); font-size:13px; min-width:70px; text-align:center; direction:ltr; }
+  #dot { width:26px; height:26px; border-radius:50%; border:3px solid #fff; display:inline-block; }
+  #toast { position:fixed; left:50%; transform:translateX(-50%); bottom:96px; z-index:60; background:#0f172a; border:1px solid var(--acc); color:#fff; padding:9px 16px; border-radius:20px; font-size:14px; display:none; max-width:90vw; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <button class="btn sec" id="back" style="display:none">→</button>
+  <h1 id="title">الكراسة الرقمية</h1>
+  <button class="btn sec pcOnly" id="chg" title="جدول آخر التعديلات من الجوال">📋 التعديلات<span class="bdg" id="chgn"></span></button>
+  <button class="btn sec" id="dev" title="تغيير الجهاز">📱</button>
+  <button class="btn" id="install" style="display:none">تثبيت</button>
+  <button class="btn" id="add">➕ إضافة ملف</button>
+</header>
+<div id="crumb"></div>
+<div id="sub"><button class="btn sec" id="newf">📁 مجلد جديد</button><button class="btn sec pcOnly" id="impn">🗒 استيراد ملاحظات الجوال</button></div>
+<input type="file" id="file" multiple hidden>
+<input type="file" id="nfile" multiple hidden>
+<div id="list"></div>
+<div id="viewer"></div>
+<div id="bar">
+  <button id="mView" class="on tool" title="تصفح">✋</button>
+  <button id="mPen" class="tool" title="قلم">✏️</button>
+  <button id="mEr" class="tool" title="ممحاة">🧽</button>
+  <button id="mTxt" class="tool" title="ملاحظة نصية">🅣</button>
+  <button id="undo" class="tool" title="تراجع">↩</button>
+  <button id="col" class="tool" title="اللون"><span id="dot"></span></button>
+  <button id="wid" class="tool" title="السماكة">●</button>
+  <button id="exp" class="tool" title="تصدير ملاحظاتي لنقلها للكمبيوتر">📤</button>
+  <button id="nbtn" class="pcOnly" title="قائمة ملاحظات الجوال">🗒</button>
+  <span id="cur"></span>
+  <input id="goto" inputmode="numeric" placeholder="صفحة">
+  <button id="go">↵</button>
+</div>
+<div id="modal"></div>
+<div id="device">
+  <h2>الكراسة الرقمية</h2>
+  <p>اختر نوع هذا الجهاز:</p>
+  <button id="dPhone">📱 جوال<small>عرض الكراسات وإضافة ملاحظات</small></button>
+  <button id="dPc">💻 كمبيوتر<small>عرض تعديلات الجوال (الملاحظات) فوق الصفحات</small></button>
+</div>
+<div id="toast"></div>
+<script src="app.js"></script>
+<script>window.addEventListener('error', function (e) { var l = document.getElementById('list'); if (l && !window.__ok) l.innerHTML = '<div class="empty">خطأ في الصفحة:<br>' + String(e.message) + '</div>'; });</script>
+</body>
+</html>
