@@ -52,7 +52,7 @@ async function openZip(file) {
 }
 
 // ---------- إضافة ملفات ----------
-async function importFile(file) {
+async function importFile(file, opt) {
   const z = await openZip(file);
   const mb = await z.read('meta.json'); if (!mb) throw new Error('meta.json مفقود');
   const meta = JSON.parse(await mb.text());
@@ -66,7 +66,7 @@ async function importFile(file) {
     await dbPut('pages', new Blob([bl], { type: 'image/jpeg' }), id + ':' + i);
   }
   if (old) for (let i = n + 1; i <= old.pages.length; i++) await dbDel('pages', id + ':' + i);
-  await dbPut('books', { id, title: meta.title, pages: meta.pages, added: Date.now(), size: file.size, folder: old ? (old.folder || '') : curFolder });
+  await dbPut('books', { id, title: meta.title, pages: meta.pages, added: Date.now(), size: file.size, folder: old ? (old.folder || '') : (opt && opt.folder !== undefined ? opt.folder : curFolder), ver: opt && opt.ver ? opt.ver : (old ? old.ver : undefined) });
   const pend = await dbGet('notes', 'title:' + meta.title);                 // ملاحظات استُوردت قبل وصول الملف
   if (pend && !(await dbGet('notes', id))) { await dbPut('notes', pend, id); await dbDel('notes', 'title:' + meta.title); }
   return meta.title;
@@ -129,6 +129,60 @@ async function moveBook(b) {
 }
 $('newf').onclick = newFolder;
 
+// ---------- مكتبة الموقع (الكراسات المنشورة من الكمبيوتر) ----------
+// برنامج الكمبيوتر ينشر الكراسة داخل مجلد library في الموقع نفسه (ملف .nbphone + index.json)، فتظهر هنا في أي جهاز يفتح الموقع.
+let remote = [];
+async function loadRemote() {
+  try {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), 5000);
+    const r = await fetch('library/index.json?t=' + Date.now(), { cache: 'no-store', signal: c.signal }); clearTimeout(t);
+    if (!r.ok) throw new Error('no library'); remote = (await r.json()).items || [];
+  } catch (e) { remote = []; }
+}
+async function fetchBlob(url, onP) {
+  const r = await fetch(url); if (!r.ok) throw new Error('تعذر التنزيل (' + r.status + ')');
+  const total = +r.headers.get('content-length') || 0;
+  if (!r.body || !r.body.getReader) return await r.blob();
+  const rd = r.body.getReader(), parts = []; let got = 0;
+  for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length; if (total && onP) onP(got / total); }
+  return new Blob(parts);
+}
+async function ensureFolderPath(path) {            // "كلية/الفصل الأول" → ينشئ المجلدات إن لم توجد ويرجع معرّف الأخير
+  let parent = ''; const fs = await getFolders();
+  for (const name of String(path || '').split('/').map(s => s.trim()).filter(Boolean)) {
+    let f = fs.find(q => q.parent === parent && q.name === name);
+    if (!f) { f = { id: 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), name, parent }; fs.push(f); }
+    parent = f.id;
+  }
+  await setFolders(fs); return parent;
+}
+async function downloadItem(it) {
+  try {
+    const blob = await fetchBlob('library/' + encodeURIComponent(it.file) + '?v=' + encodeURIComponent(it.ver || ''), p => toast(`تنزيل «${it.title}» ${Math.round(p * 100)}%`, 0));
+    const folder = await ensureFolderPath(it.folder || '');
+    await importFile(blob, { ver: it.ver, folder });
+    toast(`تم تنزيل «${it.title}» ✓ — تعمل الآن بدون إنترنت`, 3500); return true;
+  } catch (err) { toast('تعذّر التنزيل: ' + err.message, 5000); return false; }
+}
+async function renderRemote(L) {
+  if (curFolder) return 0;
+  await loadRemote();
+  const local = await dbAll('books'), pend = [];
+  for (const it of remote) { const b = local.find(q => q.title === it.title); if (!b || b.ver !== it.ver) pend.push({ it, upd: !!b }); }
+  if (!pend.length) return 0;
+  const h = document.createElement('div'); h.className = 'secl'; h.style.gridColumn = '1/-1';
+  h.innerHTML = `<span>☁ متاح في الموقع (${pend.length})</span><button class="btn">⬇ تنزيل الكل</button>`;
+  h.querySelector('button').onclick = async () => { for (const p of pend) await downloadItem(p.it); showList(); };
+  L.appendChild(h);
+  for (const p of pend) {
+    const c = document.createElement('div'); c.className = 'card rem';
+    c.innerHTML = `<div class="cov"></div><div class="info"><b>${esc(p.it.title)}</b><small>${p.upd ? '⬆ تحديث متوفر' : '🆕 جديد'} · ${p.it.pages || '؟'} صفحة · ${((p.it.size || 0) / 1048576).toFixed(1)} MB</small></div><button class="btn">⬇</button>`;
+    c.onclick = async () => { if (await downloadItem(p.it)) showList(); };
+    L.appendChild(c);
+  }
+  return pend.length;
+}
+
 // ---------- القائمة ----------
 async function showList() {
   cur = null; document.body.classList.remove('pen', 'eraser', 'text');
@@ -145,6 +199,7 @@ async function showList() {
   const newBy = {}; if (device === 'pc') (await allEdits()).forEach(e => { if (e.isNew) newBy[e.key] = (newBy[e.key] || 0) + 1; });
   updateBadge();
   const L = $('list'); L.innerHTML = '';
+  const remoteShown = await renderRemote(L);
   const subs = foldersCache.filter(f => f.parent === curFolder).sort(cmp);
   for (const f of subs) {
     const n = foldersCache.filter(q => q.parent === f.id).length + (await dbAll('books')).filter(b => (b.folder || '') === f.id).length;
@@ -168,7 +223,7 @@ async function showList() {
     };
     L.appendChild(c);
   }
-  if (!subs.length && !books.length) L.innerHTML = '<div class="empty" style="grid-column:1/-1">' + (curFolder ? 'المجلد فارغ.' : 'لا توجد كراسات بعد.<br>في برنامج الكمبيوتر: ملف وتصدير ← «تصدير للجوال»، ثم انقل ملف <b>.nbphone</b> إلى هذا الجهاز واضغط «إضافة ملف».') + '</div>';
+  if (!subs.length && !books.length && !remoteShown) L.innerHTML = '<div class="empty" style="grid-column:1/-1">' + (curFolder ? 'المجلد فارغ.' : 'لا توجد كراسات بعد.<br>في برنامج الكمبيوتر: ملف وتصدير ← «تصدير للجوال»، ثم انقل ملف <b>.nbphone</b> إلى هذا الجهاز واضغط «إضافة ملف».') + '</div>';
 }
 
 // ---------- نقل الملاحظات بين الجوال والكمبيوتر ----------
